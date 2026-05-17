@@ -3,165 +3,198 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Touch ID Login Demo</title>
+  <title>Touch ID Passkey Login</title>
   <style>
-    * {
-      box-sizing: border-box;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
-
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: linear-gradient(135deg, #111827, #1f2937);
-      color: white;
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #0f172a, #1e293b); color: white;
     }
-
     .card {
-      width: 360px;
-      padding: 32px;
-      border-radius: 24px;
-      background: rgba(255, 255, 255, 0.1);
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
-      backdrop-filter: blur(16px);
-      text-align: center;
+      width: 380px; padding: 32px; border-radius: 26px; text-align: center;
+      background: rgba(255,255,255,0.1); box-shadow: 0 24px 70px rgba(0,0,0,.35);
+      backdrop-filter: blur(18px);
     }
-
-    .fingerprint {
-      width: 86px;
-      height: 86px;
-      margin: 0 auto 20px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(255, 255, 255, 0.14);
-      font-size: 42px;
+    .icon {
+      width: 90px; height: 90px; margin: 0 auto 20px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(255,255,255,.15); font-size: 44px;
     }
-
-    h1 {
-      margin: 0 0 8px;
-      font-size: 26px;
+    h1 { margin: 0 0 8px; font-size: 26px; }
+    p { margin: 0 0 22px; color: #cbd5e1; line-height: 1.5; }
+    input {
+      width: 100%; padding: 13px 14px; border-radius: 14px; border: 1px solid rgba(255,255,255,.25);
+      background: rgba(255,255,255,.1); color: white; font-size: 15px; outline: none; margin-bottom: 12px;
     }
-
-    p {
-      margin: 0 0 24px;
-      color: #d1d5db;
-      line-height: 1.5;
-    }
-
+    input::placeholder { color: #94a3b8; }
     button {
-      width: 100%;
-      border: none;
-      padding: 14px 18px;
-      border-radius: 14px;
-      background: white;
-      color: #111827;
-      font-size: 16px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: transform 0.15s ease, opacity 0.15s ease;
+      width: 100%; border: 0; padding: 14px 18px; border-radius: 14px; margin-top: 10px;
+      background: white; color: #0f172a; font-size: 16px; font-weight: 800; cursor: pointer;
     }
-
-    button:hover {
-      transform: translateY(-1px);
-    }
-
-    button:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-
-    .status {
-      margin-top: 18px;
-      min-height: 24px;
-      font-size: 14px;
-      color: #facc15;
-    }
-
-    .success {
-      color: #86efac;
-    }
-
-    .error {
-      color: #fca5a5;
-    }
-
-    .note {
-      margin-top: 18px;
-      font-size: 12px;
-      color: #9ca3af;
-    }
+    button.secondary { background: rgba(255,255,255,.16); color: white; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .status { margin-top: 18px; min-height: 24px; font-size: 14px; color: #fde68a; }
+    .success { color: #86efac; }
+    .error { color: #fca5a5; }
+    .note { margin-top: 18px; font-size: 12px; color: #94a3b8; line-height: 1.45; }
   </style>
 </head>
 <body>
   <main class="card">
-    <div class="fingerprint">🔒</div>
-    <h1>Secure Login</h1>
-    <p>Use Apple Touch ID / Face ID or your device passkey to unlock your account.</p>
+    <div class="icon" id="lockIcon">🔐</div>
+    <h1>Touch ID Login</h1>
+    <p>First register this device, then login using Apple Touch ID / Face ID / device biometrics.</p>
 
-    <button id="loginBtn">Login with Touch ID</button>
+    <input id="username" placeholder="Enter username" value="oscar" />
+
+    <button id="registerBtn" class="secondary">1. Register Touch ID on this device</button>
+    <button id="loginBtn">2. Login with Touch ID</button>
+
     <div id="status" class="status"></div>
 
     <div class="note">
-      Works on Safari/Chrome with WebAuthn/passkeys. Must be served on HTTPS or localhost.
+      If you see a QR code, your browser is trying to use a passkey from another device.
+      Register a platform authenticator first and test on Safari/Chrome over HTTPS or localhost.
     </div>
   </main>
 
   <script>
+    const registerBtn = document.getElementById("registerBtn");
     const loginBtn = document.getElementById("loginBtn");
     const statusBox = document.getElementById("status");
+    const lockIcon = document.getElementById("lockIcon");
+    const usernameInput = document.getElementById("username");
 
     function setStatus(message, type = "") {
       statusBox.textContent = message;
       statusBox.className = `status ${type}`;
     }
 
-    function randomChallenge(length = 32) {
+    function randomBuffer(length = 32) {
       const buffer = new Uint8Array(length);
       crypto.getRandomValues(buffer);
       return buffer;
     }
 
-    async function loginWithTouchId() {
+    function bufferToBase64url(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let binary = "";
+      bytes.forEach(b => binary += String.fromCharCode(b));
+      return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+    }
+
+    function base64urlToBuffer(base64url) {
+      const base64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
+      const padded = base64.padEnd(base64.length + (4 - base64.length % 4) % 4, "=");
+      const binary = atob(padded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    async function checkSupport() {
       if (!window.PublicKeyCredential) {
-        setStatus("WebAuthn is not supported in this browser.", "error");
+        setStatus("WebAuthn/passkeys are not supported in this browser.", "error");
+        return false;
+      }
+
+      const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      if (!available) {
+        setStatus("No built-in biometric authenticator found on this device.", "error");
+        return false;
+      }
+      return true;
+    }
+
+    async function registerTouchId() {
+      if (!(await checkSupport())) return;
+
+      registerBtn.disabled = true;
+      setStatus("Creating Touch ID passkey on this device...");
+
+      try {
+        const username = usernameInput.value.trim() || "user";
+        const userId = randomBuffer(16);
+
+        // DEMO ONLY: In real apps, get challenge/user data from backend.
+        const publicKey = {
+          challenge: randomBuffer(),
+          rp: {
+            name: "Demo App"
+          },
+          user: {
+            id: userId,
+            name: username,
+            displayName: username
+          },
+          pubKeyCredParams: [
+            { type: "public-key", alg: -7 },
+            { type: "public-key", alg: -257 }
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: "platform",
+            residentKey: "required",
+            requireResidentKey: true,
+            userVerification: "required"
+          },
+          timeout: 60000,
+          attestation: "none"
+        };
+
+        const credential = await navigator.credentials.create({ publicKey });
+
+        localStorage.setItem("credentialId", bufferToBase64url(credential.rawId));
+        localStorage.setItem("username", username);
+
+        setStatus("Touch ID registered on this device. Now click login.", "success");
+      } catch (error) {
+        setStatus("Registration failed or was cancelled.", "error");
+        console.error(error);
+      } finally {
+        registerBtn.disabled = false;
+      }
+    }
+
+    async function loginWithTouchId() {
+      if (!(await checkSupport())) return;
+
+      const savedCredentialId = localStorage.getItem("credentialId");
+      if (!savedCredentialId) {
+        setStatus("Register Touch ID on this device first.", "error");
         return;
       }
 
       loginBtn.disabled = true;
-      setStatus("Waiting for Touch ID / passkey...");
+      setStatus("Waiting for Touch ID...");
 
       try {
-        // DEMO ONLY:
-        // Real apps must fetch this challenge and allowed credential IDs from the server.
+        // DEMO ONLY: In real apps, challenge comes from backend and response is verified there.
         const publicKey = {
-          challenge: randomChallenge(),
-          timeout: 60000,
+          challenge: randomBuffer(),
+          allowCredentials: [{
+            type: "public-key",
+            id: base64urlToBuffer(savedCredentialId),
+            transports: ["internal"]
+          }],
           userVerification: "required",
-          authenticatorSelection: {
-            authenticatorAttachment: "platform",
-            userVerification: "required"
-          }
+          timeout: 60000
         };
 
-        const credential = await navigator.credentials.get({ publicKey });
+        const assertion = await navigator.credentials.get({ publicKey });
 
-        if (credential) {
-          setStatus("Unlocked successfully! Login complete.", "success");
-          document.querySelector(".fingerprint").textContent = "🔓";
+        if (assertion) {
+          lockIcon.textContent = "🔓";
+          setStatus(`Unlocked. Welcome, ${localStorage.getItem("username") || "user"}!`, "success");
         }
       } catch (error) {
-        setStatus("Authentication cancelled or failed.", "error");
+        setStatus("Touch ID login failed or was cancelled.", "error");
         console.error(error);
       } finally {
         loginBtn.disabled = false;
       }
     }
 
+    registerBtn.addEventListener("click", registerTouchId);
     loginBtn.addEventListener("click", loginWithTouchId);
   </script>
 </body>
